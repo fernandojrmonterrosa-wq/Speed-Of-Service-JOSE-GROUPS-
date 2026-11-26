@@ -113,7 +113,7 @@ svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
     <div class="field"><label for="long">Long over (min)</label><input id="long" type="number" min="1" step="1" value="90"></div>
     <div class="field"><label for="mode">Track by</label><select id="mode"><option value="week" selected>Week (Mon–Sun)</option><option value="day">Day</option></select></div>
     <div class="field"><label for="date">Period</label><select id="date"></select></div>
-    <div class="field"><label for="dist">District</label><select id="dist"><option value="jose" selected>Jose Felix (7 stores)</option><option value="maria">Maria Torres (7 stores)</option><option value="kmg">All KMG (14 stores)</option></select></div>
+    <div class="field"><label for="dist">District</label><select id="dist"><option value="jose" selected>Jose Monterrosa (7 stores)</option><option value="maria">Maria Torres (7 stores)</option><option value="kmg">All KMG (14 stores)</option></select></div>
     <div class="field"><label for="view">Report for</label><select id="view"><option value="all">All stores (district)</option></select></div>
   </div>
 </header>
@@ -255,7 +255,7 @@ const perKey = x => mode() === "week" ? weekKey(bizKey(x)) : bizKey(x);
 const perLbl = k => { if (mode() === "week") return "Wk of " + dayLbl(k).slice(0, 5); const [y,m,d] = k.split("-"); return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(+y, m-1, +d).getDay()] + " " + m + "/" + d; };
 const daypart = h => h < 11 ? "Breakfast" : h < 16 ? "Lunch" : h < 22 ? "Dinner" : "Late Night";
 const DP = ["Breakfast","Lunch","Dinner","Late Night"];
-const DISTRICTS = { jose: { name: "Jose Felix district", stores: ["496","580","2010","3129","3281","3616","3929"] }, maria: { name: "Maria Torres district", stores: ["3278","3384","3436","3463","3535","3556","3605"] } };
+const DISTRICTS = { jose: { name: "Jose Monterrosa district", stores: ["496","580","2010","3129","3281","3616","3929"] }, maria: { name: "Maria Torres district", stores: ["3278","3384","3436","3463","3535","3556","3605"] } };
 const storeNum = s => String(parseInt((String(s).match(/(\d{3,4})/) || [,"0"])[1], 10));
 function inDist(x){ const d = $("#dist").value; return d === "kmg" || DISTRICTS[d].stores.includes(storeNum(x.store)); }
 function distName(){ const d = $("#dist").value; return d === "kmg" ? "KMG (all 14 stores)" : DISTRICTS[d].name; }

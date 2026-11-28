@@ -104,7 +104,7 @@ svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
   <div>
     <div class="eyebrow">District · Eat In checks with a table # only</div>
     <h1 id="ttl">District Dine-In SOS</h1>
-    <p class="sub" id="lastUpd" style="font-weight:600;color:var(--ink)">Data last updated: loading…</p>
+    <p id="lastUpd" style="display:inline-block;margin:8px 0 4px;padding:8px 14px;border:2px solid var(--warn);border-radius:8px;background:var(--warn-bg);color:var(--ink);font-weight:700;font-size:1rem">🕒 Data last updated: loading…</p>
     <p class="sub">Speed of service = check Closed − Opened. Raw SOS counts every Eat In check (default). Clean SOS leaves out checks that are too short or too long.</p>
   </div>
   <div class="controls">
@@ -171,7 +171,7 @@ let checks = [];
 let selStore = null;
 let lastUpd = 0;
 const fmtUpd = () => new Date(lastUpd).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "numeric", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " ET";
-function noteUpd(v){ const t = typeof v === "number" ? v : Date.parse(v || ""); if (t && t > lastUpd) lastUpd = t; const el = document.getElementById("lastUpd"); if (el && lastUpd) el.textContent = "Data last updated: " + fmtUpd(); }
+function noteUpd(v){ const t = typeof v === "number" ? v : Date.parse(v || ""); if (t && t > lastUpd) lastUpd = t; const el = document.getElementById("lastUpd"); if (el && lastUpd) el.textContent = "🕒 Data last updated: " + fmtUpd(); }
 
 function parseDT(v){
   if (v instanceof Date) return isNaN(v) ? null : v;

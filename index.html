@@ -71,6 +71,11 @@ tr.empty td{color:var(--muted);font-style:italic}
 .scroll{max-height:380px;overflow:auto}
 svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
 .note{color:var(--muted);font-size:.82rem;max-width:75ch}
+.flagbox{border:2px solid var(--bad)}
+.flagbox h2{color:var(--bad);font-size:1.3rem}
+.flagbox td,.flagbox th{font-size:1rem;padding:10px 12px}
+.flagbox th{font-size:.78rem}
+.flagbox .pill{font-size:.85rem}
 .note li{margin-bottom:4px}
 @media (prefers-reduced-motion:no-preference){tr.click td{transition:background .12s}}
 
@@ -257,6 +262,7 @@ const weekKey = k => { const [y, m, dd] = k.split("-"); const x = new Date(+y, m
 const mode = () => $("#mode").value;
 const perKey = x => mode() === "week" ? weekKey(bizKey(x)) : bizKey(x);
 const perLbl = k => { if (mode() === "week") return "Wk of " + dayLbl(k).slice(0, 5); const [y,m,d] = k.split("-"); return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(+y, m-1, +d).getDay()] + " " + m + "/" + d; };
+const perLblDay = k => { const [y,m,d] = k.split("-"); return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(+y, m-1, +d).getDay()] + " " + m + "/" + d; };
 const daypart = h => h < 11 ? "Breakfast" : h < 16 ? "Lunch" : h < 22 ? "Dinner" : "Late Night";
 const DP = ["Breakfast","Lunch","Dinner","Late Night"];
 const DISTRICTS = { jose: { name: "Jose Monterrosa district", stores: ["496","580","2010","3129","3281","3616","3929"] }, maria: { name: "Maria Torres district", stores: ["3278","3384","3436","3463","3535","3556","3605"] } };
@@ -379,7 +385,8 @@ function renderDetail(list){
 
   const srows = sv.map(([k, s]) => `<tr><td><strong>${esc(k)}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${mmss(s.raw)}</td><td>${vs(s.clean)}</td><td>${pct(s.within)}</td><td>${mmss(s.fastest)}</td><td>${mmss(s.slowest)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td><td class="${s.short ? "t-warn" : ""}">${s.short}</td><td>${s.n ? money(s.sales / s.n) : "–"}</td></tr>`).join("");
   const trows = tb.map(([t, s, who]) => `<tr><td><strong>${t}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${mmss(s.raw)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td><td class="l">${esc(who)}</td></tr>`).join("");
-  const frows = flagged.length ? flagged.map(x => `<tr><td><span class="pill ${x.flag === "LONG" ? "bad" : "warn"}">${x.flag}</span></td><td class="mono">${mmss(x.min)}</td><td>${x.table}</td><td class="l">${esc(x.server)}</td><td>${tm(x.opened)} → ${tm(x.closed)}</td><td>${money(x.total)}</td><td class="l mono">${esc(x.id)}</td></tr>`).join("") : `<tr><td colspan="7" class="l msg">No flagged checks.</td></tr>`;
+  const why = x => x.flag === "SHORT" ? `Under ${cfg().short} min: quick close, transfer or rung by mistake` : x.min >= 180 ? "Open 3+ hours: check not closed when the guest paid" : `Over ${cfg().long} min: check left open or very slow table`;
+  const frows = flagged.length ? flagged.map(x => `<tr><td><span class="pill ${x.flag === "LONG" ? "bad" : "warn"}">${x.flag}</span></td><td class="mono"><strong>${mmss(x.min)}</strong></td><td class="l">${why(x)}</td><td>${perLblDay(bizKey(x))}</td><td>${x.table}</td><td class="l"><strong>${esc(x.server)}</strong></td><td>${tm(x.opened)} → ${tm(x.closed)}</td><td>${money(x.total)}</td><td class="l mono">${esc(x.id)}</td></tr>`).join("") : `<tr><td colspan="9" class="l msg">No flagged checks.</td></tr>`;
   const dprows = dp.map(([p, s]) => `<tr><td><strong>${p}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${vs(s.clean)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td></tr>`).join("");
   const secrows = sec.map(([k, s]) => `<tr><td><strong>${k}s</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td></tr>`).join("");
 
@@ -393,12 +400,10 @@ function renderDetail(list){
       <div class="tbl-wrap"><table><thead><tr><th>Daypart</th><th>Checks</th><th>${PL()}</th><th>+/− goal</th><th>Long</th></tr></thead><tbody>${dprows}</tbody></table></div>
       <div class="tbl-wrap" style="margin-top:14px"><table><thead><tr><th>Section</th><th>Checks</th><th>${PL()}</th><th>Long</th></tr></thead><tbody>${secrows}</tbody></table></div></section>
   </div>
-  <div class="grid2">
-    <section class="panel"><div class="panel-h"><h3>By table</h3><span class="msg">Slowest first</span></div>
-      <div class="tbl-wrap scroll"><table><thead><tr><th>Table</th><th>Turns</th><th>${PL()}</th><th>${AL()}</th><th>Long</th><th class="l">Servers</th></tr></thead><tbody>${trows}</tbody></table></div></section>
-    <section class="panel"><div class="panel-h"><h3>Flagged checks to explain</h3><span class="msg">Not counted in clean SOS</span></div>
-      <div class="tbl-wrap scroll"><table><thead><tr><th>Flag</th><th>Time</th><th>Table</th><th class="l">Server</th><th>Opened → Closed</th><th>Total</th><th class="l">Check ID</th></tr></thead><tbody>${frows}</tbody></table></div></section>
-  </div>`;
+  <section class="panel flagbox"><div class="panel-h"><h2>⚠️ Flagged checks to explain (${flagged.length})</h2><span class="msg" style="font-size:.95rem">${flagged.filter(x => x.flag === "LONG").length} long · ${flagged.filter(x => x.flag === "SHORT").length} short · the manager should explain every check on this list</span></div>
+    <div class="tbl-wrap" style="max-height:720px;overflow:auto"><table><thead><tr><th>Flag</th><th>Time open</th><th class="l">Why it is flagged</th><th>Day</th><th>Table</th><th class="l">Server</th><th>Opened → Closed</th><th>Total</th><th class="l">Check ID</th></tr></thead><tbody>${frows}</tbody></table></div></section>
+  <section class="panel"><div class="panel-h"><h3>By table</h3><span class="msg">Slowest first</span></div>
+    <div class="tbl-wrap scroll"><table><thead><tr><th>Table</th><th>Turns</th><th>${PL()}</th><th>${AL()}</th><th>Long</th><th class="l">Servers</th></tr></thead><tbody>${trows}</tbody></table></div></section>`;
 }
 
 function hourChart(list){

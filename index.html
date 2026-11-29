@@ -412,38 +412,38 @@ function renderDetail(list){
       <div class="tbl-wrap"><table><thead><tr><th>Daypart</th><th>Checks</th><th>${PL()}</th><th>+/− goal</th><th>Long</th></tr></thead><tbody>${dprows}</tbody></table></div>
       <div class="tbl-wrap" style="margin-top:14px"><table><thead><tr><th>Section</th><th>Checks</th><th>${PL()}</th><th>Long</th></tr></thead><tbody>${secrows}</tbody></table></div></section>
   </div>
-  <section class="panel flagbox"><div class="panel-h"><h2>⚠️ Flagged checks to explain (${flagged.length})</h2><button class="btn primary" type="button" onclick="saveFlagImage()">📷 Save list as image</button><span class="msg" style="font-size:.95rem">${flagged.filter(x => x.flag === "LONG").length} long · ${flagged.filter(x => x.flag === "SHORT").length} short · the manager should explain every check on this list</span></div>
+  <section class="panel flagbox"><div class="panel-h"><h2>⚠️ Flagged checks to explain (${flagged.length})</h2><button class="btn primary" type="button" onclick="saveFlagPdf()">🖨️ Print PDF</button><span class="msg" style="font-size:.95rem">${flagged.filter(x => x.flag === "LONG").length} long · ${flagged.filter(x => x.flag === "SHORT").length} short · the manager should explain every check on this list</span></div>
     <div class="flagwrap"><table><thead><tr><th>Flag</th><th>Time open</th><th class="l">Why it is flagged</th><th>Day</th><th>Table</th><th class="l">Server</th><th>Opened → Closed</th><th>Total</th><th class="l">Check ID</th></tr></thead><tbody>${frows}</tbody></table></div></section>
   <section class="panel"><div class="panel-h"><h3>By table</h3><span class="msg">Slowest first</span></div>
     <div class="tbl-wrap scroll"><table><thead><tr><th>Table</th><th>Turns</th><th>${PL()}</th><th>${AL()}</th><th>Long</th><th class="l">Servers</th></tr></thead><tbody>${trows}</tbody></table></div></section>`;
 }
 
 const whyTxt = x => x.flag === "SHORT" ? "Under " + cfg().short + " min: quick close, transfer or rung by mistake" : x.min >= 180 ? "Open 3+ hours: check not closed when the guest paid" : "Over " + cfg().long + " min: check left open or very slow table";
-async function saveFlagImage(){
+function loadJs(u){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s);});}
+async function saveFlagPdf(){
   const F = window.__flag; if (!F) return;
-  const W = 1200, rowH = 46, top = 120, list = F.list;
-  const c = document.createElement("canvas"); const s = 2; c.width = W * s; c.height = (top + Math.max(1, list.length) * rowH + 40) * s;
-  const g = c.getContext("2d"); g.scale(s, s);
-  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, c.height / s);
-  g.fillStyle = "#b4282e"; g.font = "bold 26px Arial"; g.fillText("Flagged checks to explain - " + F.st + " (" + list.length + ")", 24, 40);
-  g.fillStyle = "#333"; g.font = "16px Arial";
-  g.fillText(F.period || F.per, 24, 66);
-  g.fillText((lastUpd ? "Data last updated: " + fmtUpd() + "  ·  " : "") + list.filter(x => x.flag === "LONG").length + " long · " + list.filter(x => x.flag === "SHORT").length + " short", 24, 88);
-  g.fillStyle = "#dddddd"; g.fillRect(24, 104, W - 48, 1);
-  list.forEach((x, i) => {
-    const y = top + i * rowH;
-    if (i % 2) { g.fillStyle = "#f4f6f9"; g.fillRect(16, y - 4, W - 32, rowH); }
-    const long = x.flag === "LONG";
-    g.fillStyle = long ? "#fbe3e3" : "#fdf0d5"; g.fillRect(24, y + 2, 64, 22);
-    g.fillStyle = long ? "#b4282e" : "#9a6200"; g.font = "bold 13px Arial"; g.fillText(x.flag, 30, y + 18);
-    g.fillStyle = "#111"; g.font = "bold 17px Arial"; g.fillText(mmss(x.min), 100, y + 19);
-    g.font = "16px Arial"; g.fillText(perLblDay(bizKey(x)) + "  ·  Tbl " + x.table, 190, y + 19);
-    g.font = "bold 16px Arial"; g.fillText(x.server, 360, y + 19);
-    g.font = "15px Arial"; g.fillText(tm(x.opened) + " → " + tm(x.closed) + "   " + money(x.total) + "   #" + x.id, 590, y + 19);
-    g.fillStyle = "#555"; g.font = "13px Arial"; g.fillText(whyTxt(x), 100, y + 38);
-  });
-  const blob = await new Promise(r => c.toBlob(r, "image/png"));
-  const name = "Flagged_checks_" + F.st.replace(/[^A-Za-z0-9]+/g, "") + "_" + ($("#date").value || "all") + ".png";
+  if (!window.jspdf) await loadJs("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+  if (!(window.jspdf && window.jspdf.jsPDF.API.autoTable)) await loadJs("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+  const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "pt", format: "letter" });
+  const list = F.list, nL = list.filter(x => x.flag === "LONG").length, nS = list.length - nL;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.setTextColor(180, 40, 46);
+  doc.text("Flagged checks to explain - " + F.st + " (" + list.length + ")", 36, 40);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(60);
+  doc.text((F.period || F.per) + "   |   " + nL + " long, " + nS + " short" + (lastUpd ? "   |   Data last updated: " + fmtUpd() : ""), 36, 58);
+  doc.text("Manager: write the reason for every check on this list. Goal 45:00 (Raw SOS).", 36, 72);
+  doc.autoTable({ startY: 84, margin: { left: 36, right: 36 },
+    head: [["Flag", "Time open", "Day", "Table", "Server", "Opened - Closed", "Total", "Check ID", "Why it is flagged", "Manager explanation"]],
+    body: list.map(x => [x.flag, mmss(x.min), perLblDay(bizKey(x)), x.table, x.server, tm(x.opened) + " - " + tm(x.closed), money(x.total), String(x.id), whyTxt(x), ""]),
+    styles: { fontSize: 8, cellPadding: 3, valign: "middle", minCellHeight: 22 },
+    headStyles: { fillColor: [180, 40, 46], textColor: 255 },
+    columnStyles: { 0: { cellWidth: 40, fontStyle: "bold" }, 1: { cellWidth: 46, fontStyle: "bold" }, 3: { cellWidth: 34 }, 8: { cellWidth: 140 }, 9: { cellWidth: 150 } },
+    didParseCell: d => { if (d.section === "body" && d.column.index === 0) d.cell.styles.textColor = d.cell.raw === "LONG" ? [180, 40, 46] : [154, 98, 0]; } });
+  let y = doc.lastAutoTable.finalY + 36; if (y > 560) { doc.addPage(); y = 60; }
+  doc.setFontSize(10); doc.setTextColor(30);
+  doc.text("GM signature / date ______________________________        DM signature / date ______________________________", 36, y);
+  const n = doc.internal.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text("Page " + i + " of " + n, 720, 590); }
+  const blob = doc.output("blob");
+  const name = "Flagged_checks_" + F.st.replace(/[^A-Za-z0-9]+/g, "") + "_" + ($("#date").value || "all") + ".pdf";
   try { const dl = window.claude && await claude.use("downloads"); if (dl) { await dl.save({ filename: name, data: blob }); return; } } catch (e) { if (e && e.code === "declined") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }

@@ -72,6 +72,17 @@ tr.empty td{color:var(--muted);font-style:italic}
 svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
 .note{color:var(--muted);font-size:.82rem;max-width:75ch}
 .flagbox{border:2px solid var(--bad)}
+.flagbox td,.flagbox th{white-space:normal}
+@media (max-width:760px){
+  .flagbox thead{display:none}
+  .flagbox table,.flagbox tbody{display:block;width:100%}
+  .flagbox tr{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
+  .flagbox td{display:block;border:0;padding:0 !important;text-align:left;font-size:.9rem}
+  .flagbox td:nth-child(3){flex-basis:100%;order:9;color:var(--muted);font-size:.85rem}
+  .flagbox td:nth-child(8),.flagbox td:nth-child(9){display:none}
+  .flagbox td:nth-child(5)::before{content:"Tbl "}
+  .flagbox h2{font-size:1.1rem}
+}
 .flagbox h2{color:var(--bad);font-size:1.3rem}
 .flagbox td,.flagbox th{font-size:1rem;padding:10px 12px}
 .flagbox th{font-size:.78rem}
@@ -385,6 +396,7 @@ function renderDetail(list){
 
   const srows = sv.map(([k, s]) => `<tr><td><strong>${esc(k)}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${mmss(s.raw)}</td><td>${vs(s.clean)}</td><td>${pct(s.within)}</td><td>${mmss(s.fastest)}</td><td>${mmss(s.slowest)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td><td class="${s.short ? "t-warn" : ""}">${s.short}</td><td>${s.n ? money(s.sales / s.n) : "–"}</td></tr>`).join("");
   const trows = tb.map(([t, s, who]) => `<tr><td><strong>${t}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${mmss(s.raw)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td><td class="l">${esc(who)}</td></tr>`).join("");
+  window.__flag = { st, list: flagged, per: $("#date").value === "all" ? "All loaded data" : (mode() === "week" ? "Week of " : "") + dayLbl($("#date").value) };
   const why = x => x.flag === "SHORT" ? `Under ${cfg().short} min: quick close, transfer or rung by mistake` : x.min >= 180 ? "Open 3+ hours: check not closed when the guest paid" : `Over ${cfg().long} min: check left open or very slow table`;
   const frows = flagged.length ? flagged.map(x => `<tr><td><span class="pill ${x.flag === "LONG" ? "bad" : "warn"}">${x.flag}</span></td><td class="mono"><strong>${mmss(x.min)}</strong></td><td class="l">${why(x)}</td><td>${perLblDay(bizKey(x))}</td><td>${x.table}</td><td class="l"><strong>${esc(x.server)}</strong></td><td>${tm(x.opened)} → ${tm(x.closed)}</td><td>${money(x.total)}</td><td class="l mono">${esc(x.id)}</td></tr>`).join("") : `<tr><td colspan="9" class="l msg">No flagged checks.</td></tr>`;
   const dprows = dp.map(([p, s]) => `<tr><td><strong>${p}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${vs(s.clean)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td></tr>`).join("");
@@ -400,12 +412,41 @@ function renderDetail(list){
       <div class="tbl-wrap"><table><thead><tr><th>Daypart</th><th>Checks</th><th>${PL()}</th><th>+/− goal</th><th>Long</th></tr></thead><tbody>${dprows}</tbody></table></div>
       <div class="tbl-wrap" style="margin-top:14px"><table><thead><tr><th>Section</th><th>Checks</th><th>${PL()}</th><th>Long</th></tr></thead><tbody>${secrows}</tbody></table></div></section>
   </div>
-  <section class="panel flagbox"><div class="panel-h"><h2>⚠️ Flagged checks to explain (${flagged.length})</h2><span class="msg" style="font-size:.95rem">${flagged.filter(x => x.flag === "LONG").length} long · ${flagged.filter(x => x.flag === "SHORT").length} short · the manager should explain every check on this list</span></div>
-    <div class="tbl-wrap" style="max-height:720px;overflow:auto"><table><thead><tr><th>Flag</th><th>Time open</th><th class="l">Why it is flagged</th><th>Day</th><th>Table</th><th class="l">Server</th><th>Opened → Closed</th><th>Total</th><th class="l">Check ID</th></tr></thead><tbody>${frows}</tbody></table></div></section>
+  <section class="panel flagbox"><div class="panel-h"><h2>⚠️ Flagged checks to explain (${flagged.length})</h2><button class="btn primary" type="button" onclick="saveFlagImage()">📷 Save list as image</button><span class="msg" style="font-size:.95rem">${flagged.filter(x => x.flag === "LONG").length} long · ${flagged.filter(x => x.flag === "SHORT").length} short · the manager should explain every check on this list</span></div>
+    <div class="flagwrap"><table><thead><tr><th>Flag</th><th>Time open</th><th class="l">Why it is flagged</th><th>Day</th><th>Table</th><th class="l">Server</th><th>Opened → Closed</th><th>Total</th><th class="l">Check ID</th></tr></thead><tbody>${frows}</tbody></table></div></section>
   <section class="panel"><div class="panel-h"><h3>By table</h3><span class="msg">Slowest first</span></div>
     <div class="tbl-wrap scroll"><table><thead><tr><th>Table</th><th>Turns</th><th>${PL()}</th><th>${AL()}</th><th>Long</th><th class="l">Servers</th></tr></thead><tbody>${trows}</tbody></table></div></section>`;
 }
 
+const whyTxt = x => x.flag === "SHORT" ? "Under " + cfg().short + " min: quick close, transfer or rung by mistake" : x.min >= 180 ? "Open 3+ hours: check not closed when the guest paid" : "Over " + cfg().long + " min: check left open or very slow table";
+async function saveFlagImage(){
+  const F = window.__flag; if (!F) return;
+  const W = 1200, rowH = 46, top = 120, list = F.list;
+  const c = document.createElement("canvas"); const s = 2; c.width = W * s; c.height = (top + Math.max(1, list.length) * rowH + 40) * s;
+  const g = c.getContext("2d"); g.scale(s, s);
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, c.height / s);
+  g.fillStyle = "#b4282e"; g.font = "bold 26px Arial"; g.fillText("Flagged checks to explain - " + F.st + " (" + list.length + ")", 24, 40);
+  g.fillStyle = "#333"; g.font = "16px Arial";
+  g.fillText(F.period || F.per, 24, 66);
+  g.fillText((lastUpd ? "Data last updated: " + fmtUpd() + "  ·  " : "") + list.filter(x => x.flag === "LONG").length + " long · " + list.filter(x => x.flag === "SHORT").length + " short", 24, 88);
+  g.fillStyle = "#dddddd"; g.fillRect(24, 104, W - 48, 1);
+  list.forEach((x, i) => {
+    const y = top + i * rowH;
+    if (i % 2) { g.fillStyle = "#f4f6f9"; g.fillRect(16, y - 4, W - 32, rowH); }
+    const long = x.flag === "LONG";
+    g.fillStyle = long ? "#fbe3e3" : "#fdf0d5"; g.fillRect(24, y + 2, 64, 22);
+    g.fillStyle = long ? "#b4282e" : "#9a6200"; g.font = "bold 13px Arial"; g.fillText(x.flag, 30, y + 18);
+    g.fillStyle = "#111"; g.font = "bold 17px Arial"; g.fillText(mmss(x.min), 100, y + 19);
+    g.font = "16px Arial"; g.fillText(perLblDay(bizKey(x)) + "  ·  Tbl " + x.table, 190, y + 19);
+    g.font = "bold 16px Arial"; g.fillText(x.server, 360, y + 19);
+    g.font = "15px Arial"; g.fillText(tm(x.opened) + " → " + tm(x.closed) + "   " + money(x.total) + "   #" + x.id, 590, y + 19);
+    g.fillStyle = "#555"; g.font = "13px Arial"; g.fillText(whyTxt(x), 100, y + 38);
+  });
+  const blob = await new Promise(r => c.toBlob(r, "image/png"));
+  const name = "Flagged_checks_" + F.st.replace(/[^A-Za-z0-9]+/g, "") + "_" + ($("#date").value || "all") + ".png";
+  try { const dl = window.claude && await claude.use("downloads"); if (dl) { await dl.save({ filename: name, data: blob }); return; } } catch (e) { if (e && e.code === "declined") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
 function hourChart(list){
   const by = groupBy(list.filter(x => x.flag === "OK"), x => x.hour);
   const hours = Object.keys(groupBy(list, x => x.hour)).map(Number).sort((a, b) => a - b);

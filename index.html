@@ -369,7 +369,7 @@ function render(){
 
 function renderTrend(store){
   const all = eatIn(true).filter(x => !store || x.store === store);
-  const N = mode() === "week" ? 8 : 7;
+  const N = mode() === "week" ? 8 : 14;
   const cols = [...new Set(all.map(x => perKey(x)))].sort().slice(-N);
   const rowsBy = groupBy(all.filter(x => cols.includes(perKey(x))), x => store ? x.server : x.store);
   const what = mode() === "week" ? "weekly" : "daily";

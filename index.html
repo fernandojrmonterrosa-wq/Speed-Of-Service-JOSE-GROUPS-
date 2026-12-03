@@ -185,7 +185,7 @@ svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
 </section>
 
 <section class="panel flagbox" id="hidpanel">
-  <div class="panel-h"><h2 id="hidTitle">⚠️ Hidden open checks</h2><span class="msg" id="hidNote"></span></div>
+  <div class="panel-h"><h2 id="hidTitle">⚠️ Hidden open checks</h2><button class="btn primary" type="button" onclick="saveHidPdf()">🖨️ Print / PDF</button><span class="msg" id="hidNote"></span></div>
   <div class="tbl-wrap"><table id="hidTbl"></table></div>
   <h3 style="margin:16px 0 8px">By server</h3>
   <div class="tbl-wrap"><table id="hidSrv"></table></div>
@@ -480,6 +480,7 @@ function renderAudit(){
   const SV = Object.values(groupBy(H, h => h.store + "|" + h.srv)).map(v => ({ st: v[0].store, srv: v[0].srv, n: v.length, h: v.reduce((t, x) => t + (+x.h || 0), 0), add: v.reduce((t, x) => t + (+x.h || 0) * 60 / x.cnt, 0), mv: v.filter(x => /moved|split/i.test(x.cause || "")).length, ids: v.map(x => "#" + x.id + " T" + x.tbl).join(", ") })).sort((a, b) => b.h - a.h);
   $("#hidSrv").innerHTML = `<thead><tr><th>Store</th><th class="l">Server</th><th>Hidden checks</th><th>Hours</th><th>Min added to store</th><th>From moved or split items</th><th class="l">Checks</th></tr></thead><tbody>${SV.length ? SV.map(v => `<tr><td>${v.st}</td><td class="l"><strong>${esc(v.srv)}</strong>${v.n >= 2 ? ' <span class="pill bad">repeat</span>' : ""}</td><td>${v.n}</td><td>${v.h.toFixed(1)}</td><td>+${v.add.toFixed(2)}</td><td>${v.mv}</td><td class="l mono" style="white-space:normal">${esc(v.ids)}</td></tr>`).join("") : `<tr><td colspan="7" class="l msg">None.</td></tr>`}</tbody>`;
   const S = L.flatMap(x => x.stale);
+  window.__hid = { H: H.slice(), S: S.slice(), per, one, stores: L.map(x => ({ n: x.n, tray: x.tray, wo: x.wo, cnt: x.trayCount, hSec: x.hSec })) };
   $("#staleTbl").innerHTML = `<thead><tr><th>Store</th><th>Check #</th><th class="l">Server</th><th>Table</th><th>Opened</th><th>Closed</th><th>Hours open</th><th class="l">Note</th></tr></thead><tbody>${S.length ? S.map(h => `<tr><td>${h.store}</td><td class="mono">${esc(h.id)}</td><td class="l">${esc(h.srv || "")}</td><td>${esc(h.tbl || "")}</td><td>${tmS(h.op)}</td><td>${tmS(h.cl)}</td><td><strong>${(+h.h || 0).toFixed(1)}</strong></td><td class="l" style="white-space:normal">${esc(h.note || "")}</td></tr>`).join("") : `<tr><td colspan="8" class="l msg">No checks carried from an earlier day.</td></tr>`}</tbody>`;
 }
 
@@ -536,6 +537,55 @@ function renderDetail(list){
 
 const whyTxt = x => x.flag === "SHORT" ? "Under " + cfg().short + " min: quick close, transfer or rung by mistake" : x.min >= 180 ? "Open 3+ hours: check not closed when the guest paid" : "Over " + cfg().long + " min: check left open or very slow table";
 function loadJs(u){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s);});}
+async function saveHidPdf(){
+  const X = window.__hid; if (!X) return;
+  if (!window.jspdf) await loadJs("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+  if (!(window.jspdf && window.jspdf.jsPDF.API.autoTable)) await loadJs("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+  const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "pt", format: "letter" });
+  const red = [180, 40, 46], d2 = v => v === null || v === undefined || isNaN(v) ? "-" : v.toFixed(2);
+  const tmP = v => { const m = String(v || "").match(/(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/); if (!m) return String(v || ""); let h = +m[4]; const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${+m[2]}/${+m[3]} ${h}:${m[5]} ${ap}`; };
+  const head = (t, sub) => { doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.setTextColor(...red); doc.text(t, 36, 40); doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(60); doc.text(sub, 36, 58); };
+  const sub = X.per + (lastUpd ? "   |   Data last updated: " + fmtUpd() : "") + "   |   Goal 45.00 (Tray SOS)";
+  const stores = X.stores.filter(s => !X.one || s.n === X.one);
+  let first = true;
+  if (stores.length > 1) {
+    const hh = X.H.reduce((t, h) => t + (+h.h || 0), 0);
+    head("Hidden open checks - District (" + X.H.length + " checks, " + hh.toFixed(1) + " h)", sub);
+    doc.autoTable({ startY: 72, margin: { left: 36, right: 36 }, head: [["Store", "Tray SOS (Mike)", "Hidden checks", "Hidden hours", "Min added", "Tray SOS without hidden", "Servers"]],
+      body: stores.map(s => { const hs = X.H.filter(h => h.store === s.n); return ["IHOP #" + s.n.padStart(4, "0"), d2(s.tray), hs.length, (s.hSec / 3600).toFixed(1), s.cnt ? "+" + (s.hSec / 60 / s.cnt).toFixed(2) : "0.00", d2(s.wo), [...new Set(hs.map(h => h.srv))].join(", ")]; }).sort((a, b) => b[2] - a[2]),
+      styles: { fontSize: 9, cellPadding: 3 }, headStyles: { fillColor: red, textColor: 255 } });
+    first = false;
+  }
+  for (const s of stores) {
+    const hs = X.H.filter(h => h.store === s.n), st = X.S.filter(h => h.store === s.n);
+    if (stores.length > 1 && !hs.length && !st.length) continue;
+    if (!first) doc.addPage(); first = false;
+    const hh = hs.reduce((t, h) => t + (+h.h || 0), 0);
+    head("Hidden open checks - IHOP #" + s.n.padStart(4, "0") + " (" + hs.length + " checks, " + hh.toFixed(1) + " h)", sub);
+    doc.setFontSize(10); doc.setTextColor(30);
+    doc.text("Tray SOS " + d2(s.tray) + "   |   without hidden checks " + d2(s.wo) + "   |   GM: explain every check, coach the server, write the action taken.", 36, 74);
+    doc.autoTable({ startY: 84, margin: { left: 36, right: 36 },
+      head: [["Day", "Server", "Check #", "Table", "Opened", "Closed", "Hours", "Min added", "Cause", "Moved / split to", "What happened", "GM action"]],
+      body: hs.length ? hs.map(h => [h.d ? perLblDay(h.d) : "", h.srv || "", String(h.id), h.tbl || "", tmP(h.op), tmP(h.cl), (+h.h || 0).toFixed(1), "+" + ((+h.h || 0) * 60 / (h.cnt || 1)).toFixed(2), h.cause || "", h.to ? h.to + " / T" + h.toTbl : "", h.note || "", ""]) : [["", "No hidden checks", "", "", "", "", "", "", "", "", "", ""]],
+      styles: { fontSize: 7.5, cellPadding: 3, valign: "middle", minCellHeight: 22 },
+      headStyles: { fillColor: red, textColor: 255 },
+      columnStyles: { 1: { fontStyle: "bold" }, 6: { fontStyle: "bold" }, 9: { cellWidth: 80 }, 10: { cellWidth: 120 }, 11: { cellWidth: 110 } } });
+    let y = doc.lastAutoTable.finalY + 16;
+    if (st.length) {
+      doc.autoTable({ startY: y, margin: { left: 36, right: 36 }, head: [["Stale check #", "Server", "Table", "Opened", "Closed", "Hours open", "Note"]],
+        body: st.map(h => [String(h.id), h.srv || "", h.tbl || "", tmP(h.op), tmP(h.cl), (+h.h || 0).toFixed(1), h.note || ""]), styles: { fontSize: 7.5, cellPadding: 3 }, headStyles: { fillColor: [90, 90, 90], textColor: 255 } });
+      y = doc.lastAutoTable.finalY + 16;
+    }
+    y += 20; if (y > 560) { doc.addPage(); y = 60; }
+    doc.setFontSize(10); doc.setTextColor(30);
+    doc.text("GM signature / date ______________________________        DM signature / date ______________________________", 36, y);
+  }
+  const n = doc.internal.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text("Page " + i + " of " + n, 720, 590); }
+  const blob = doc.output("blob");
+  const name = "Hidden_open_checks_" + (X.one ? X.one : "District") + "_" + ($("#date").value || "all") + ".pdf";
+  try { const dl = window.claude && await claude.use("downloads"); if (dl) { await dl.save({ filename: name, data: blob }); return; } } catch (e) { if (e && e.code === "declined") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
 async function saveFlagPdf(){
   const F = window.__flag; if (!F) return;
   if (!window.jspdf) await loadJs("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");

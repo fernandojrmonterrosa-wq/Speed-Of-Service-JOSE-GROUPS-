@@ -161,7 +161,7 @@ svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
 <section class="kpis" id="dkpis"></section>
 
 <section class="panel" id="rankpanel">
-  <div class="panel-h"><h2>Store ranking</h2><span class="msg">Sorted fastest to slowest on the selected SOS basis. Select a store to see servers and tables.</span></div>
+  <div class="panel-h"><h2>Store ranking</h2><span class="msg">Sorted fastest to slowest on Tray SOS (Mike's number, decimal minutes, week to date through the last audit). Raw SOS (all Eat In checks) is shown second. Select a store to see servers and tables.</span></div>
   <div class="tbl-wrap"><table id="rank"></table></div>
 </section>
 
@@ -367,7 +367,10 @@ function render(){
   STORE_TARGET = distStores().length; $("#ttl").textContent = distName() + " · Dine-In SOS";
   const e = eatIn(), byStore = groupBy(e, x => x.store);
   const stores = Object.keys(byStore).map(s => ({ s, a: agg(byStore[s]), list: byStore[s] }));
-  stores.sort((a, b) => (a.a.clean ?? 1e9) - (b.a.clean ?? 1e9));
+  let TR = {}; try { audFor().forEach(t => { TR[t.n] = t.tray; }); } catch (err) {}
+  const rawOf = l => l.length ? l.reduce((t, y) => t + y.min, 0) / l.length : null;
+  stores.forEach(x => { x.tray = TR[storeNum(x.s)] ?? null; x.rawS = rawOf(x.list); x.key = x.tray ?? x.rawS; });
+  stores.sort((a, b) => (a.key ?? 1e9) - (b.key ?? 1e9));
   const d = agg(e);
   const vsel = $("#view"), vcur = vsel.value;
   vsel.innerHTML = `<option value="all">All stores (district)</option>` + [...new Set(checks.filter(x => x.isEat && inDist(x)).map(x => x.store))].sort().map(s => `<option value="${esc(s)}">${esc(s)} only</option>`).join("");
@@ -386,18 +389,18 @@ function render(){
     <div class="kpi"><div class="eyebrow">Flagged checks</div><div class="v ${d.long ? "t-bad" : ""}">${d.long + d.short}</div><div class="d">${d.long} long · ${d.short} short</div></div>
     ${stores.length > 1 ? `<div class="kpi"><div class="eyebrow">Spread</div><div class="v">${mmss(worst.a.clean - best.a.clean)}</div><div class="d">${esc(best.s)} fastest · ${esc(worst.s)} slowest</div></div>` : ""}`;
 
-  const max = Math.max(cfg().goal * 1.4, ...stores.map(x => x.a.clean || 0)) * 1.05;
+  const max = Math.max(cfg().goal * 1.4, ...stores.map(x => x.key || 0)) * 1.05;
   let rows = stores.map((x, i) => {
     const sv = Object.entries(groupBy(x.list, y => y.server)).map(([k, v]) => [k, agg(v)]).filter(([, a]) => a.nClean >= 3).sort((a, b) => b[1].clean - a[1].clean);
     const dp = DP.map(p => [p, agg(x.list.filter(y => daypart(y.hour) === p))]).filter(([, a]) => a.nClean >= 3).sort((a, b) => b[1].clean - a[1].clean);
     return `<tr class="click ${x.s === selStore ? "sel" : ""}" tabindex="0" data-store="${esc(x.s)}">
-      <td>${i + 1}. <strong>${esc(x.s)}</strong></td><td>${pill(x.a.clean)}</td><td class="l">${bar(x.a.clean, max)}</td><td>${vs(x.a.clean)}</td>
-      <td>${mmss(x.a.raw)}</td><td>${x.a.n}</td><td>${pct(x.a.within)}</td><td class="${x.a.long ? "t-bad" : ""}">${x.a.long}</td><td class="${x.a.short ? "t-warn" : ""}">${x.a.short}</td>
+      <td>${i + 1}. <strong>${esc(x.s)}</strong></td><td>${x.tray !== null ? dpill(x.tray) : '<span class="msg">–</span>'}</td><td class="l">${bar(x.key, max)}</td><td>${vs(x.key)}</td>
+      <td>${pill(x.rawS)}</td><td>${x.a.n}</td><td>${pct(x.a.within)}</td><td class="${x.a.long ? "t-bad" : ""}">${x.a.long}</td><td class="${x.a.short ? "t-warn" : ""}">${x.a.short}</td>
       <td class="l">${sv[0] ? esc(sv[0][0]) + " " + mmss(sv[0][1].clean) : "–"}</td><td class="l">${dp[0] ? dp[0][0] + " " + mmss(dp[0][1].clean) : "–"}</td><td>${money(x.a.sales)}</td></tr>`;
   }).join("");
   const have = new Set(stores.map(x => storeNum(x.s)));
   distStores().filter(n => !have.has(n)).forEach(n => { rows += `<tr class="empty"><td>IHOP #${n.padStart(4,"0")}</td><td colspan="11" class="l">No data loaded yet</td></tr>`; });
-  $("#rank").innerHTML = `<thead><tr><th>Store</th><th>${PL()}</th><th class="l">vs goal line</th><th>+/− goal</th><th>${AL()}</th><th>Checks</th><th>% in goal</th><th>Long</th><th>Short</th><th class="l">Slowest server</th><th class="l">Slowest daypart</th><th>Eat In sales</th></tr></thead><tbody>${rows}</tbody>`;
+  $("#rank").innerHTML = `<thead><tr><th>Store</th><th>Tray SOS (Mike's)</th><th class="l">vs goal line</th><th>+/− goal</th><th>Raw SOS</th><th>Checks</th><th>% in goal</th><th>Long</th><th>Short</th><th class="l">Slowest server</th><th class="l">Slowest daypart</th><th>Eat In sales</th></tr></thead><tbody>${rows}</tbody>`;
   document.querySelectorAll("#rank tr.click").forEach(tr => {
     const go = () => { selStore = tr.dataset.store; render(); $("#detail").scrollIntoView({ behavior: "smooth", block: "start" }); };
     tr.addEventListener("click", go); tr.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });

@@ -496,11 +496,15 @@ function renderTrend(store){
   $("#trendTitle").textContent = store ? `${store} · ${PL()} ${what} by server` : `${PL()} ${what} by store`;
   $("#trendNote").textContent = cols.length < 2 ? `Only one ${mode()} loaded so far. Upload more ${mode() === "week" ? "weeks" : "days"} to see the trend.` : `Last ${cols.length} ${mode() === "week" ? "weeks" : "days"} loaded · small number = checks counted`;
   if (!cols.length) { $("#trend").innerHTML = `<tbody><tr><td class="msg">No data yet.</td></tr></tbody>`; return; }
-  const cell = list => { const a = agg(list); return a.clean === null ? `<td class="msg">–</td>` : `<td>${pill(a.clean)} <span class="msg" style="font-size:.72rem">${a.nClean}</span></td>`; };
+  const wkTray = !store && mode() === "week";
+  const trOf = (names, ks) => { const v = names.map(nm => { let c = 0, sec = 0; ks.forEach(k => { const a = (typeof AUD !== "undefined" && AUD[storeNum(nm) + "_" + k]) || null; if (a) { c += +a.trayCount || 0; sec += +a.traySec || 0; } }); return c ? sec / c / 60 : null; }).filter(x => x !== null); return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null; };
+  const trTag = m => wkTray ? `<div class="msg" style="font-size:.72rem;margin-top:2px">Tray <strong class="t-${m === null ? "" : tone(m)}">${m === null ? "–" : dec(m)}</strong></div>` : "";
+  const cell = (list, nms, k) => { const a = agg(list); return a.clean === null ? `<td class="msg">–${trTag(trOf(nms, [k]))}</td>` : `<td>${pill(a.clean)} <span class="msg" style="font-size:.72rem">${a.nClean}</span>${trTag(trOf(nms, [k]))}</td>`; };
   const chg = list => { const v = cols.map(k => agg(list.filter(x => perKey(x) === k)).clean).filter(v => v !== null); if (v.length < 2) return "–"; const d = v[v.length - 1] - v[0]; return `<span class="${d > 0 ? "t-bad" : d < 0 ? "t-good" : ""}">${d > 0 ? "+" : d < 0 ? "−" : ""}${mmss(Math.abs(d))}</span>`; };
-  const line = (name, list, bold) => `<tr><td>${bold ? "<strong>" + esc(name) + "</strong>" : esc(name)}</td>${cols.map(k => cell(list.filter(x => perKey(x) === k))).join("")}<td>${pill(agg(list).clean)}</td><td>${chg(list)}</td></tr>`;
+  const line = (name, list, bold, nms) => `<tr><td>${bold ? "<strong>" + esc(name) + "</strong>" : esc(name)}</td>${cols.map(k => cell(list.filter(x => perKey(x) === k), nms, k)).join("")}<td>${pill(agg(list).clean)}${trTag(trOf(nms, cols))}</td><td>${chg(list)}</td></tr>`;
   const names = Object.keys(rowsBy).sort((a, b) => (agg(rowsBy[a]).clean ?? 1e9) - (agg(rowsBy[b]).clean ?? 1e9));
-  const body = names.map(n => line(n, rowsBy[n], false)).join("") + line(store ? "Whole store" : "District", Object.values(rowsBy).flat(), true);
+  const body = names.map(n => line(n, rowsBy[n], false, [n])).join("") + line(store ? "Whole store" : "District", Object.values(rowsBy).flat(), true, names);
+  if (wkTray) $("#trendNote").textContent += " · Tray = Tray SOS (Mike's number, decimal min, week to date through the last audit; district = equal-weight store average)";
   $("#trend").innerHTML = `<thead><tr><th>${store ? "Server" : "Store"}</th>${cols.map(k => `<th>${perLbl(k)}</th>`).join("")}<th>Period avg</th><th>First → last</th></tr></thead><tbody>${body}</tbody>`;
 }
 

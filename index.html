@@ -129,11 +129,11 @@ svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
     <div class="eyebrow">District · Eat In checks with a table # only</div>
     <h1 id="ttl">District Dine-In SOS</h1>
     <p id="lastUpd" style="display:inline-block;margin:8px 0 4px;padding:8px 14px;border:2px solid var(--warn);border-radius:8px;background:var(--warn-bg);color:var(--ink);font-weight:700;font-size:1rem">🕒 Data last updated: loading…</p>
-    <p class="sub">Speed of service = check Closed − Opened. Raw SOS counts every Eat In check (default). Clean SOS leaves out checks that are too short or too long.</p>
+    <p class="sub"><strong>Tray SOS (Mike's number) is the primary KPI</strong>: Tray DSR Eat In turn time, week to date, in decimal minutes. Raw SOS (every Eat In check, Closed − Opened) is second and is used where Tray has no split: servers, tables, dayparts and single days.</p>
   </div>
   <div class="controls">
     <div class="field"><label for="goal">Goal (min)</label><input id="goal" type="number" min="1" step="1" value="45"></div>
-    <div class="field"><label for="basis">SOS basis</label><select id="basis"><option value="raw" selected>Raw (all checks)</option><option value="clean">Clean</option></select></div>
+    <input type="hidden" id="basis" value="raw">
     <div class="field"><label for="short">Short under (min)</label><input id="short" type="number" min="0" step="1" value="10"></div>
     <div class="field"><label for="long">Long over (min)</label><input id="long" type="number" min="1" step="1" value="90"></div>
     <div class="field"><label for="mode">Track by</label><select id="mode"><option value="week" selected>Week (Mon–Sun)</option><option value="day">Day</option></select></div>
@@ -194,7 +194,7 @@ svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
 </section>
 
 <section class="panel" id="trendpanel">
-  <div class="panel-h"><h2 id="trendTitle">Clean SOS trend by store</h2><span class="msg" id="trendNote"></span></div>
+  <div class="panel-h"><h2 id="trendTitle">SOS trend by store</h2><span class="msg" id="trendNote"></span></div>
   <div class="tbl-wrap"><table id="trend"></table></div>
 </section>
 
@@ -205,7 +205,7 @@ svg text{fill:var(--muted);font-family:var(--f-body);font-size:11px}
   <ul class="note">
     <li>Only checks whose Service is "Eat In" with a table number count. OLO, To Go, Delivery and Employee Meal checks are left out.</li>
     <li>Server = "Created By", the person who opened the check. A transferred check stays with whoever opened it.</li>
-    <li>Clean SOS leaves out SHORT checks (likely quick-closed, transferred or entered by mistake) and LONG checks (likely left open after payment). Raw SOS includes everything. Every flagged check is listed in the store view so the manager can explain it.</li>
+    <li>SHORT checks (likely quick-closed, transferred or entered by mistake) and LONG checks (likely left open after payment) are flagged but stay in Raw SOS. Every flagged check is listed in the store view so the manager can explain it.</li>
     <li>Days are business dates as Tray reports them; checks opened after midnight count toward the previous day until about 3 AM. Weeks run Monday to Sunday.</li>
     <li>Dayparts use the hour the check was opened: Breakfast before 11, Lunch 11–4, Dinner 4–10, Late Night after 10 PM.</li>
     <li>Files are read on your device. Only the Eat In check times, table, server, total and tip are saved to this page, so the daily and weekly history builds up as you upload each day. Uploading the same day again replaces duplicates instead of double counting.</li>
@@ -328,7 +328,7 @@ function eatIn(all){
   });
 }
 function agg(list){
-  const c = cfg(), ok = list.filter(x => x.flag === "OK"), isRaw = $("#basis").value === "raw";
+  const c = cfg(), ok = list.filter(x => x.flag === "OK"), isRaw = true;
   const clean = isRaw ? list : ok, other = isRaw ? ok : list;
   const avg = a => a.length ? a.reduce((s,x) => s + x.min, 0) / a.length : null;
   // "clean" = primary SOS on the selected basis; "raw" = the other basis, shown as secondary
@@ -338,7 +338,8 @@ function agg(list){
     sales: list.reduce((s,x) => s + x.total, 0), tips: list.reduce((s,x) => s + x.tip, 0),
     fastest: clean.length ? Math.min(...clean.map(x => x.min)) : null, slowest: clean.length ? Math.max(...clean.map(x => x.min)) : null };
 }
-const PL = () => $("#basis").value === "raw" ? "Raw SOS" : "Clean SOS", AL = () => $("#basis").value === "raw" ? "Clean SOS" : "Raw SOS";
+const PL = () => "Raw SOS";
+function trayInfo(){ let L = []; try { L = audFor(); } catch (e) {} const m = {}; L.forEach(t => { m[t.n] = t.tray; }); const eq = L.filter(t => t.tray !== null); return { m, eq: eq.length ? eq.reduce((a, t) => a + t.tray, 0) / eq.length : null, n: eq.length }; }
 const groupBy = (a, f) => a.reduce((m, x) => { const k = f(x); (m[k] = m[k] || []).push(x); return m; }, {});
 const mmss = m => { if (m === null || m === undefined || isNaN(m)) return "–"; const s = Math.floor(m*60 + 1e-6); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); };
 const vs = m => { if (m === null) return "–"; const d = m - cfg().goal; return (d > 0 ? "+" : d < 0 ? "−" : "") + mmss(Math.abs(d)); };
@@ -381,13 +382,14 @@ function render(){
   else if (selStore && !byStore[selStore]) selStore = null;
   if (!selStore && stores.length) selStore = stores[0].s;
 
-  const best = stores[0], worst = stores[stores.length - 1];
+  const best = stores[0], worst = stores[stores.length - 1], TI = trayInfo();
   $("#dkpis").innerHTML = `
-    <div class="kpi"><div class="eyebrow">District ${PL().toLowerCase().replace("sos","SOS")}</div><div class="v ${d.clean !== null ? "t-" + tone(d.clean) : ""}">${mmss(d.clean)}</div><div class="d">${vs(d.clean)} vs ${cfg().goal}:00 goal · ${AL().split(" ")[0].toLowerCase()} ${mmss(d.raw)}</div></div>
+    <div class="kpi"><div class="eyebrow">Tray SOS · Mike's ${distName()} number</div><div class="v ${TI.eq !== null ? "t-" + tone(TI.eq) : ""}">${dec(TI.eq)}</div><div class="d">${mmss(TI.eq)} · ${TI.eq === null ? "no Tray audit for this week yet" : (TI.eq - cfg().goal > 0 ? "+" : "") + (TI.eq - cfg().goal).toFixed(2) + " vs " + cfg().goal + ".00 goal · week to date · " + TI.n + " stores"}</div></div>
+    <div class="kpi"><div class="eyebrow">District Raw SOS</div><div class="v ${d.clean !== null ? "t-" + tone(d.clean) : ""}">${mmss(d.clean)}</div><div class="d">${vs(d.clean)} vs ${cfg().goal}:00 goal · all Eat In checks</div></div>
     <div class="kpi"><div class="eyebrow">Stores loaded</div><div class="v">${stores.length} / ${STORE_TARGET}</div><div class="d">${stores.length < STORE_TARGET ? (STORE_TARGET - stores.length) + " still to upload" : "All stores in"}</div></div>
-    <div class="kpi"><div class="eyebrow">Eat In checks</div><div class="v">${d.n}</div><div class="d">${d.nClean} used in ${PL()} · ${pct(d.within)} within goal</div></div>
+    <div class="kpi"><div class="eyebrow">Eat In checks</div><div class="v">${d.n}</div><div class="d">${pct(d.within)} within goal (Raw SOS)</div></div>
     <div class="kpi"><div class="eyebrow">Flagged checks</div><div class="v ${d.long ? "t-bad" : ""}">${d.long + d.short}</div><div class="d">${d.long} long · ${d.short} short</div></div>
-    ${stores.length > 1 ? `<div class="kpi"><div class="eyebrow">Spread</div><div class="v">${mmss(worst.a.clean - best.a.clean)}</div><div class="d">${esc(best.s)} fastest · ${esc(worst.s)} slowest</div></div>` : ""}`;
+    ${stores.length > 1 ? `<div class="kpi"><div class="eyebrow">Spread (Tray SOS)</div><div class="v">${worst.key !== null && best.key !== null ? dec(worst.key - best.key) : "–"}</div><div class="d">${esc(best.s)} fastest · ${esc(worst.s)} slowest</div></div>` : ""}`;
 
   const max = Math.max(cfg().goal * 1.4, ...stores.map(x => x.key || 0)) * 1.05;
   let rows = stores.map((x, i) => {
@@ -514,15 +516,15 @@ function renderTrend(store){
 function renderDetail(list){
   const el = $("#detail");
   if (!list) { el.innerHTML = `<div class="panel msg">No Eat In checks for this date. Upload a store export to get started.</div>`; return; }
-  const a = agg(list), st = list[0].store;
+  const a = agg(list), st = list[0].store, stTray = trayInfo().m[storeNum(st)] ?? null;
   const sv = Object.entries(groupBy(list, x => x.server)).map(([k, v]) => [k, agg(v)]).sort((x, y) => (x[1].clean ?? 1e9) - (y[1].clean ?? 1e9));
   const tb = Object.entries(groupBy(list, x => x.table)).map(([k, v]) => [+k, agg(v), [...new Set(v.map(y => y.server.split(" ")[0]))].join(", ")]).sort((x, y) => (y[1].clean ?? -1) - (x[1].clean ?? -1));
   const sec = Object.entries(groupBy(list, x => Math.floor(x.table / 100) * 100)).map(([k, v]) => [k, agg(v)]).sort((x, y) => x[0] - y[0]);
   const dp = DP.map(p => [p, agg(list.filter(x => daypart(x.hour) === p))]);
   const flagged = list.filter(x => x.flag !== "OK").sort((x, y) => y.min - x.min);
 
-  const srows = sv.map(([k, s]) => `<tr><td><strong>${esc(k)}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${mmss(s.raw)}</td><td>${vs(s.clean)}</td><td>${pct(s.within)}</td><td>${mmss(s.fastest)}</td><td>${mmss(s.slowest)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td><td class="${s.short ? "t-warn" : ""}">${s.short}</td><td>${s.n ? money(s.sales / s.n) : "–"}</td></tr>`).join("");
-  const trows = tb.map(([t, s, who]) => `<tr><td><strong>${t}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${mmss(s.raw)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td><td class="l">${esc(who)}</td></tr>`).join("");
+  const srows = sv.map(([k, s]) => `<tr><td><strong>${esc(k)}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td>${vs(s.clean)}</td><td>${pct(s.within)}</td><td>${mmss(s.fastest)}</td><td>${mmss(s.slowest)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td><td class="${s.short ? "t-warn" : ""}">${s.short}</td><td>${s.n ? money(s.sales / s.n) : "–"}</td></tr>`).join("");
+  const trows = tb.map(([t, s, who]) => `<tr><td><strong>${t}</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td><td class="l">${esc(who)}</td></tr>`).join("");
   window.__flag = { st, list: flagged, per: $("#date").value === "all" ? "All loaded data" : (mode() === "week" ? "Week of " : "") + dayLbl($("#date").value) };
   const why = x => x.flag === "SHORT" ? `Under ${cfg().short} min: quick close, transfer or rung by mistake` : x.min >= 180 ? "Open 3+ hours: check not closed when the guest paid" : `Over ${cfg().long} min: check left open or very slow table`;
   const frows = flagged.length ? flagged.map(x => `<tr><td><span class="pill ${x.flag === "LONG" ? "bad" : "warn"}">${x.flag}</span></td><td class="mono"><strong>${mmss(x.min)}</strong></td><td class="l">${why(x)}</td><td>${perLblDay(bizKey(x))}</td><td>${x.table}</td><td class="l"><strong>${esc(x.server)}</strong></td><td>${tm(x.opened)} → ${tm(x.closed)}</td><td>${money(x.total)}</td><td class="l mono">${esc(x.id)}</td></tr>`).join("") : `<tr><td colspan="9" class="l msg">No flagged checks.</td></tr>`;
@@ -530,9 +532,9 @@ function renderDetail(list){
   const secrows = sec.map(([k, s]) => `<tr><td><strong>${k}s</strong></td><td>${s.n}</td><td>${pill(s.clean)}</td><td class="${s.long ? "t-bad" : ""}">${s.long}</td></tr>`).join("");
 
   el.innerHTML = `
-  <div class="panel-h" style="margin:0"><h2>${esc(st)} · store report${$("#date").value !== "all" ? " · " + dayLbl($("#date").value) : ""}</h2><span class="msg">${a.n} Eat In checks · ${PL()} ${mmss(a.clean)} · ${AL()} ${mmss(a.raw)} · ${money(a.sales)} Eat In sales · ${money(a.tips)} tips</span></div>
-  <section class="panel"><div class="panel-h"><h3>By server</h3><span class="msg">Fastest to slowest on ${PL()}</span></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Server</th><th>Checks</th><th>${PL()}</th><th>${AL()}</th><th>+/− goal</th><th>% in goal</th><th>Fastest</th><th>Slowest</th><th>Long</th><th>Short</th><th>Avg check</th></tr></thead><tbody>${srows}</tbody></table></div></section>
+  <div class="panel-h" style="margin:0"><h2>${esc(st)} · store report${$("#date").value !== "all" ? " · " + dayLbl($("#date").value) : ""}</h2><span class="msg"><strong>Tray SOS (Mike's) ${stTray === null ? "–" : `<span class="pill ${tone(stTray)}">${dec(stTray)}</span>`}</strong> week to date · Raw SOS ${mmss(a.clean)} · ${a.n} Eat In checks · ${money(a.sales)} Eat In sales · ${money(a.tips)} tips</span></div>
+  <section class="panel"><div class="panel-h"><h3>By server</h3><span class="msg">Fastest to slowest on Raw SOS (Tray SOS has no server split)</span></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Server</th><th>Checks</th><th>${PL()}</th><th>+/− goal</th><th>% in goal</th><th>Fastest</th><th>Slowest</th><th>Long</th><th>Short</th><th>Avg check</th></tr></thead><tbody>${srows}</tbody></table></div></section>
   <div class="grid2">
     <section class="panel"><div class="panel-h"><h3>By hour opened</h3><span class="msg">Bars = ${PL()} · line = goal</span></div>${hourChart(list)}</section>
     <section class="panel"><h3 style="margin-bottom:10px">By daypart and section</h3>
@@ -542,7 +544,7 @@ function renderDetail(list){
   <section class="panel flagbox"><div class="panel-h"><h2>⚠️ Flagged checks to explain (${flagged.length})</h2><button class="btn primary" type="button" onclick="saveFlagPdf()">🖨️ Print PDF</button><span class="msg" style="font-size:.95rem">${flagged.filter(x => x.flag === "LONG").length} long · ${flagged.filter(x => x.flag === "SHORT").length} short · the manager should explain every check on this list</span></div>
     <div class="flagwrap"><table><thead><tr><th>Flag</th><th>Time open</th><th class="l">Why it is flagged</th><th>Day</th><th>Table</th><th class="l">Server</th><th>Opened → Closed</th><th>Total</th><th class="l">Check ID</th></tr></thead><tbody>${frows}</tbody></table></div></section>
   <section class="panel"><div class="panel-h"><h3>By table</h3><span class="msg">Slowest first</span></div>
-    <div class="tbl-wrap scroll"><table><thead><tr><th>Table</th><th>Turns</th><th>${PL()}</th><th>${AL()}</th><th>Long</th><th class="l">Servers</th></tr></thead><tbody>${trows}</tbody></table></div></section>`;
+    <div class="tbl-wrap scroll"><table><thead><tr><th>Table</th><th>Turns</th><th>${PL()}</th><th>Long</th><th class="l">Servers</th></tr></thead><tbody>${trows}</tbody></table></div></section>`;
 }
 
 const whyTxt = x => x.flag === "SHORT" ? "Under " + cfg().short + " min: quick close, transfer or rung by mistake" : x.min >= 180 ? "Open 3+ hours: check not closed when the guest paid" : "Over " + cfg().long + " min: check left open or very slow table";
@@ -672,18 +674,19 @@ function buildPrint(){
   const e = eatIn(), by = groupBy(e, x => x.store), g = cfg().goal;
   const per = $("#date").value === "all" ? "All loaded data" : (mode() === "week" ? "Week of " : "") + dayLbl($("#date").value);
   const cls = m => m === null ? "" : m <= g ? "ok" : "ov";
-  const stores = Object.keys(by).map(s => ({ s, a: agg(by[s]), list: by[s] })).sort((a, b) => (a.a.clean ?? 1e9) - (b.a.clean ?? 1e9));
+  const TI = trayInfo();
+  const stores = Object.keys(by).map(s => ({ s, a: agg(by[s]), list: by[s], tray: TI.m[storeNum(s)] ?? null })).sort((a, b) => ((a.tray ?? a.a.clean) ?? 1e9) - ((b.tray ?? b.a.clean) ?? 1e9));
   const d = agg(e), now = new Date().toLocaleString("en-US", { timeZone: "America/New_York" });
-  const head = `<th>Checks</th><th>${PL()}</th><th>+/− goal</th><th>% in goal</th><th>${AL()}</th><th>Long</th><th>Short</th>`;
-  const cells = a => `<td>${a.n}</td><td class="${cls(a.clean)}">${mmss(a.clean)}</td><td class="${cls(a.clean)}">${vs(a.clean)}</td><td>${pct(a.within)}</td><td>${mmss(a.raw)}</td><td>${a.long}</td><td>${a.short}</td>`;
-  let h = `<div class="pp"><h1>${esc(distName())} · Dine-In SOS by store</h1><p class="ps">${esc(per)} · ${PL()} · goal ${g}:00 · Eat In checks with a table # · data updated ${lastUpd ? esc(fmtUpd()) : "–"} · printed ${esc(now)}</p>
-    <div class="pk"><div>District ${PL()}<b class="${cls(d.clean)}">${mmss(d.clean)}</b></div><div>Checks<b>${d.n}</b></div><div>% in goal<b>${pct(d.within)}</b></div><div>Long (&gt;${cfg().long} min)<b>${d.long}</b></div></div>
-    <table><thead><tr><th>Rank / Store</th>${head}<th>Eat In sales</th></tr></thead><tbody>${stores.map((x, i) => `<tr><td>${i + 1}. ${esc(x.s)}</td>${cells(x.a)}<td>${money(x.a.sales)}</td></tr>`).join("")}</tbody></table></div>`;
+  const head = `<th>Checks</th><th>${PL()}</th><th>+/− goal</th><th>% in goal</th><th>Long</th><th>Short</th>`;
+  const cells = a => `<td>${a.n}</td><td class="${cls(a.clean)}">${mmss(a.clean)}</td><td class="${cls(a.clean)}">${vs(a.clean)}</td><td>${pct(a.within)}</td><td>${a.long}</td><td>${a.short}</td>`;
+  let h = `<div class="pp"><h1>${esc(distName())} · Dine-In SOS by store</h1><p class="ps">${esc(per)} · Tray SOS (Mike's, week to date) first, Raw SOS second · goal ${g}:00 · Eat In checks with a table # · data updated ${lastUpd ? esc(fmtUpd()) : "–"} · printed ${esc(now)}</p>
+    <div class="pk"><div>Tray SOS (Mike's)<b class="${cls(TI.eq)}">${dec(TI.eq)}</b></div><div>District Raw SOS<b class="${cls(d.clean)}">${mmss(d.clean)}</b></div><div>Checks<b>${d.n}</b></div><div>% in goal<b>${pct(d.within)}</b></div><div>Long (&gt;${cfg().long} min)<b>${d.long}</b></div></div>
+    <table><thead><tr><th>Rank / Store</th><th>Tray SOS (Mike's)</th>${head}<th>Eat In sales</th></tr></thead><tbody>${stores.map((x, i) => `<tr><td>${i + 1}. ${esc(x.s)}</td><td class="${cls(x.tray)}">${dec(x.tray)}</td>${cells(x.a)}<td>${money(x.a.sales)}</td></tr>`).join("")}</tbody></table></div>`;
   stores.forEach(x => {
     const sv = Object.entries(groupBy(x.list, y => y.server)).map(([k, v]) => [k, agg(v)]).sort((p, q) => (p[1].clean ?? 1e9) - (q[1].clean ?? 1e9));
     const over = sv.filter(([, a]) => a.clean !== null && a.clean > g).length;
-    h += `<div class="pp"><h2>${esc(x.s)} · SOS by server</h2><p class="ps">${esc(per)} · ${PL()} · goal ${g}:00 · data updated ${lastUpd ? esc(fmtUpd()) : "–"} · ${sv.length} servers, ${over} over goal · fastest to slowest</p>
-      <div class="pk"><div>Store ${PL()}<b class="${cls(x.a.clean)}">${mmss(x.a.clean)}</b></div><div>Checks<b>${x.a.n}</b></div><div>% in goal<b>${pct(x.a.within)}</b></div><div>Long checks<b>${x.a.long}</b></div><div>Tips<b>${money(x.a.tips)}</b></div></div>
+    h += `<div class="pp"><h2>${esc(x.s)} · SOS by server</h2><p class="ps">${esc(per)} · ${PL()} · goal ${g}:00 · data updated ${lastUpd ? esc(fmtUpd()) : "–"} · ${sv.length} servers, ${over} over goal on Raw SOS · fastest to slowest</p>
+      <div class="pk"><div>Tray SOS (Mike's)<b class="${cls(x.tray)}">${dec(x.tray)}</b></div><div>Store Raw SOS<b class="${cls(x.a.clean)}">${mmss(x.a.clean)}</b></div><div>Checks<b>${x.a.n}</b></div><div>% in goal<b>${pct(x.a.within)}</b></div><div>Long checks<b>${x.a.long}</b></div><div>Tips<b>${money(x.a.tips)}</b></div></div>
       <table><thead><tr><th>Server</th>${head}<th>Slowest</th><th>Avg check</th></tr></thead><tbody>${sv.map(([k, a]) => `<tr><td>${esc(k)}</td>${cells(a)}<td>${mmss(a.slowest)}</td><td>${a.n ? money(a.sales / a.n) : "–"}</td></tr>`).join("")}</tbody></table>
       <div class="sig"><span>GM signature / date</span><span>DM signature / date</span></div></div>`;
   });

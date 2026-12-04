@@ -499,12 +499,15 @@ function renderTrend(store){
   const wkTray = !store && mode() === "week";
   const trOf = (names, ks) => { const v = names.map(nm => { let c = 0, sec = 0; ks.forEach(k => { const a = (typeof AUD !== "undefined" && AUD[storeNum(nm) + "_" + k]) || null; if (a) { c += +a.trayCount || 0; sec += +a.traySec || 0; } }); return c ? sec / c / 60 : null; }).filter(x => x !== null); return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null; };
   const trTag = m => wkTray ? `<div class="msg" style="font-size:.72rem;margin-top:2px">Tray <strong class="t-${m === null ? "" : tone(m)}">${m === null ? "–" : dec(m)}</strong></div>` : "";
-  const cell = (list, nms, k) => { const a = agg(list); return a.clean === null ? `<td class="msg">–${trTag(trOf(nms, [k]))}</td>` : `<td>${pill(a.clean)} <span class="msg" style="font-size:.72rem">${a.nClean}</span>${trTag(trOf(nms, [k]))}</td>`; };
+  const tp = m => m === null ? `<span class="msg">–</span>` : `<span class="pill ${tone(m)}">${dec(m)}</span>`;
+  const rawTag = (a, cnt) => `<div class="msg" style="font-size:.72rem;margin-top:2px">Raw ${a.clean === null ? "–" : mmss(a.clean)}${cnt ? " · " + a.nClean : ""}</div>`;
+  const cell = (list, nms, k) => { const a = agg(list); if (wkTray) return `<td>${tp(trOf(nms, [k]))}${rawTag(a, true)}</td>`; return a.clean === null ? `<td class="msg">–${trTag(trOf(nms, [k]))}</td>` : `<td>${pill(a.clean)} <span class="msg" style="font-size:.72rem">${a.nClean}</span>${trTag(trOf(nms, [k]))}</td>`; };
   const chg = list => { const v = cols.map(k => agg(list.filter(x => perKey(x) === k)).clean).filter(v => v !== null); if (v.length < 2) return "–"; const d = v[v.length - 1] - v[0]; return `<span class="${d > 0 ? "t-bad" : d < 0 ? "t-good" : ""}">${d > 0 ? "+" : d < 0 ? "−" : ""}${mmss(Math.abs(d))}</span>`; };
-  const line = (name, list, bold, nms) => `<tr><td>${bold ? "<strong>" + esc(name) + "</strong>" : esc(name)}</td>${cols.map(k => cell(list.filter(x => perKey(x) === k), nms, k)).join("")}<td>${pill(agg(list).clean)}${trTag(trOf(nms, cols))}</td><td>${chg(list)}</td></tr>`;
-  const names = Object.keys(rowsBy).sort((a, b) => (agg(rowsBy[a]).clean ?? 1e9) - (agg(rowsBy[b]).clean ?? 1e9));
+  const line = (name, list, bold, nms) => `<tr><td>${bold ? "<strong>" + esc(name) + "</strong>" : esc(name)}</td>${cols.map(k => cell(list.filter(x => perKey(x) === k), nms, k)).join("")}${wkTray ? `<td>${tp(trOf(nms, cols))}${rawTag(agg(list), false)}</td><td>${chgT(nms)}</td>` : `<td>${pill(agg(list).clean)}</td><td>${chg(list)}</td>`}</tr>`;
+  const chgT = nms => { const v = cols.map(k => trOf(nms, [k])).filter(v => v !== null); if (v.length < 2) return "–"; const d = v[v.length - 1] - v[0]; return `<span class="${d > 0 ? "t-bad" : d < 0 ? "t-good" : ""}">${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d).toFixed(2)}</span>`; };
+  const names = Object.keys(rowsBy).sort((a, b) => wkTray ? ((trOf([a], cols) ?? 1e9) - (trOf([b], cols) ?? 1e9)) : ((agg(rowsBy[a]).clean ?? 1e9) - (agg(rowsBy[b]).clean ?? 1e9)));
   const body = names.map(n => line(n, rowsBy[n], false, [n])).join("") + line(store ? "Whole store" : "District", Object.values(rowsBy).flat(), true, names);
-  if (wkTray) $("#trendNote").textContent += " · Tray = Tray SOS (Mike's number, decimal min, week to date through the last audit; district = equal-weight store average)";
+  if (wkTray) { $("#trendTitle").textContent = "Tray SOS (Mike's number) weekly by store"; $("#trendNote").textContent = `Last ${cols.length} weeks · big number = Tray SOS (decimal min, week to date through the last audit; district = equal-weight store average) · small = Raw SOS and checks counted · sorted fastest to slowest on Tray SOS`; }
   $("#trend").innerHTML = `<thead><tr><th>${store ? "Server" : "Store"}</th>${cols.map(k => `<th>${perLbl(k)}</th>`).join("")}<th>Period avg</th><th>First → last</th></tr></thead><tbody>${body}</tbody>`;
 }
 

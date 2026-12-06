@@ -162,6 +162,11 @@ details.day>summary .msg{font-family:var(--f-body);font-weight:500}
   <div class="tbl-wrap scroll"><table id="hq"></table></div>
 </section>
 
+<section class="panel" id="dowpanel">
+  <div class="panel-h"><h2 id="dowTitle">% on schedule by day</h2><span class="msg" id="dowNote">Shifts with no flag ÷ shifts reviewed. Weekday = Mon–Fri, Weekend = Sat–Sun.</span></div>
+  <div class="tbl-wrap"><table id="dow"></table></div>
+</section>
+
 <section class="panel">
   <div class="panel-h"><h2 id="trendTitle">RED shifts by day</h2><span class="msg">RED / shifts reviewed each day</span></div>
   <div class="tbl-wrap"><table id="trend"></table></div>
@@ -275,6 +280,7 @@ function render(){
   $("#hqStore").innerHTML = `<thead><tr><th>Store</th><th>Edits</th><th class="l">Most common reason</th></tr></thead><tbody>${hs.map(([k, v]) => { const t = Object.entries(groupBy(v, h => h.why)).sort((x, y) => y[1].length - x[1].length)[0]; return `<tr><td><strong>#${k}</strong> <span class="msg">${esc(CITY[k])}</span></td><td class="${v.length >= 5 ? "t-bad" : ""}"><strong>${v.length}</strong></td><td class="l">${esc(t[0])} (${t[1].length})</td></tr>`; }).join("") || `<tr><td colspan="2" class="msg">None</td></tr>`}</tbody>`;
   $("#hq").innerHTML = `<thead><tr><th>Store</th><th>Day</th><th class="l">Name</th><th class="l">Role</th><th>Clock in</th><th>Clock out</th><th class="l">Reason entered in HQ</th></tr></thead><tbody>${H.sort((x, y) => x.st.localeCompare(y.st) || x.d.localeCompare(y.d)).map(h => `<tr><td>#${h.st}</td><td>${dLbl(h.d)}</td><td class="l"><strong>${esc(h.n)}</strong></td><td class="l">${esc(h.role)}</td><td>${esc(h.ci)}</td><td>${esc(h.co)}</td><td class="l"><span class="tag r">${esc(h.why)}</span></td></tr>`).join("") || `<tr><td colspan="7" class="l msg">No punches were edited in HQ for this selection.</td></tr>`}</tbody>`;
 
+  renderDow(one ? vs.value : null);
   renderTrend(one ? vs.value : null);
   renderShifts();
   renderSched();
@@ -368,6 +374,28 @@ function renderSched(){
     body += ppl.map(([n, v]) => `<tr><td><strong>${esc(n)}</strong><small>${esc([...new Set(v.map(x => x.role.replace(/ \(2 shifts\)/, "")))].join(", "))}</small></td>${days.map(d => { const x = v.filter(y => y.d === d); return `<td class="${cls(d)}">${x.length ? x.map(y => `<span class="sh ${/Crew/.test(y.role) ? "cc" : ""}">${esc(short(y.t))}</span>`).join("<br>") : `<span class="off">off</span>`}</td>`; }).join("")}<td><strong>${v.reduce((t, x) => t + x.h, 0).toFixed(1)}</strong></td></tr>`).join("");
   }
   $("#sg").innerHTML = `<thead><tr><th>Store / name</th>${days.map(d => `<th class="${d === today ? "today" : ""}">${dLbl(d)}${d === today ? "<br><small>today</small>" : ""}</th>`).join("")}<th>Hours</th></tr></thead><tbody>${body}</tbody>`;
+}
+
+function renderDow(store){
+  const all = scoped(true).filter(r => !store || r.st === store);
+  const p = $("#date").value, latest = [...new Set(all.map(r => wk(r.d)))].sort().pop();
+  const w = p && p !== "all" ? wk(p) : latest;
+  const days = []; if (w) for (let i = 0; i < 7; i++) { const x = pd(w); x.setDate(x.getDate() + i); days.push(key(x)); }
+  $("#dowTitle").textContent = (store ? `#${store} · ` : "") + "% on schedule by day" + (w ? " · week of " + mdy(w) : "");
+  const L = all.filter(r => days.includes(r.d));
+  if (!L.length) { $("#dow").innerHTML = `<tbody><tr><td class="msg">No data yet.</td></tr></tbody>`; return; }
+  const isWe = d => { const g = pd(d).getDay(); return g === 0 || g === 6; };
+  const cell = (X, bold) => { if (!X.length) return `<td class="msg">–</td>`; const b = agg(X); const c = b.clean >= .5 ? "good" : b.clean >= .3 ? "warn" : "bad"; return `<td><span class="pill ${c}">${bold ? "<strong>" + pct(b.clean) + "</strong>" : pct(b.clean)}</span> <span class="msg" style="font-size:.72rem">${b.ok}/${b.n}</span></td>`; };
+  const line = (nm, X, bold) => `<tr><td>${bold ? "<strong>" + esc(nm) + "</strong>" : esc(nm)}</td>${days.map(d => cell(X.filter(r => r.d === d))).join("")}${cell(X.filter(r => !isWe(r.d)), true)}${cell(X.filter(r => isWe(r.d)), true)}${cell(X, true)}</tr>`;
+  const by = groupBy(L, r => store ? r.n : r.st);
+  const keys = store ? Object.keys(by).sort() : distStores().filter(s => by[s]);
+  let tot = "";
+  if (!store && $("#view").value === "all") {
+    if ($("#dist").value === "kmg") tot = line("Jose Monterrosa district", L.filter(r => DIST.jose.stores.includes(r.st)), true) + line("Maria Torres district", L.filter(r => DIST.maria.stores.includes(r.st)), true) + line("KMG (all 14)", L, true);
+    else tot = line(distName(), L, true);
+  } else tot = line(store ? "Whole store" : "Total", L, true);
+  $("#dow").innerHTML = `<thead><tr><th>${store ? "Name" : "Store"}</th>${days.map(d => `<th>${dLbl(d)}${d === D.partial ? "*" : ""}</th>`).join("")}<th>Weekday<br><small>Mon–Fri</small></th><th>Weekend<br><small>Sat–Sun</small></th><th>Week</th></tr></thead><tbody>${keys.map(k => line(store ? k : "#" + k + " " + CITY[k], by[k], false)).join("")}${tot}</tbody>`;
+  $("#dowNote").textContent = "Shifts with no flag ÷ shifts reviewed (on schedule / shifts under each %). Weekday = Mon–Fri, Weekend = Sat–Sun." + (days.includes(D.partial) ? " * = partial day." : "");
 }
 
 function renderTrend(store){

@@ -180,7 +180,7 @@ details.day>summary .msg{font-family:var(--f-body);font-weight:500}
     <li>Schedule = R365 Scheduler, week view by employee, roles Hourly Manager and General Manager (incl. 24hr), plus crew chiefs only when they are scheduled on a Crew Chief shift. Crew chief punches with no Crew Chief shift scheduled, and crew, are not included. The full week is loaded in advance and shown first on this page; next week is loaded every Sunday.</li>
     <li>Punches = Tray HQ Time Entries, one site at a time. A punch whose terminal is "HQ (…)" was created or edited in the back office: it is flagged with the reason that was entered.</li>
     <li>Each shift is matched to the same person's punch at the same store that starts up to 4 hours before the scheduled start. Tray splits shifts at the 3:59 AM day rollover; those pieces are joined back.</li>
-    <li>RED: adjusted in HQ, no-show / no punch, auto clock-out at 3:59 AM (never clocked out), open punch over 24h, unscheduled shift, long shift (over 12h and 1h+ past schedule), no clock-out. YELLOW: late or early in or out by more than 15 min, duplicate punch under 2 min, several punches for one shift.</li>
+    <li>On schedule rule (Jose, 12/6): clocking in early is OK, and staying after the scheduled end (even over 1 hour) is OK. RED: punch fixed or added in HQ (system clock-in), no-show / no punch, forgot to clock out (auto clock-out at 3:59 AM, open punch over 24h, no clock-out), unscheduled shift. YELLOW: clocked in more than 15 min late, left more than 15 min early, duplicate punch under 2 min, several punches for one shift.</li>
     <li>Name matches: R365 "STACIE VIA" = Tray "Stacie Morris" (#3535); R365 "Chris Koerner" = Tray "Christopher koerner" (#3129). Split shifts in R365 show no times, so only hours are compared.</li>
     <li>Updated automatically every morning for the day before. The same rows are in the KMG Daily Clock In-Out Tracker Sheet, where GMs write their follow-up.</li>
   </ul>
@@ -295,13 +295,13 @@ function explain(r, ss, se, as, ae){
   const out = [], tol = D.tol || 15, f = r.f || "";
   if (f.includes("NO-SHOW")) return [`<span class="x bad">Scheduled ${hm(ss)} – ${hm(se)} but never clocked in</span>`];
   if (f.includes("UNSCHEDULED")) out.push(`<span class="x bad">Worked with no shift on the schedule</span>`);
-  if (r.iv !== null && r.iv !== undefined) out.push(r.iv > tol ? `<span class="x bad">Clocked in ${dur(r.iv)} late</span>` : r.iv < -tol ? `<span class="x warn">Clocked in ${dur(r.iv)} early</span>` : `<span class="x good">On time in</span>`);
+  if (r.iv !== null && r.iv !== undefined) out.push(r.iv > tol ? `<span class="x bad">Clocked in ${dur(r.iv)} late</span>` : r.iv < -tol ? `<span class="x good">Clocked in ${dur(r.iv)} early (OK)</span>` : `<span class="x good">On time in</span>`);
   if (f.includes("AUTO CLOCK-OUT")) out.push(`<span class="x bad">Never clocked out · Tray closed it at 3:59 AM</span>`);
   else if (f.includes("OPEN PUNCH")) out.push(`<span class="x bad">Never clocked out · punch stayed open ${f.match(/OPEN PUNCH ([\d.]+)h/)?.[1] || ""} h</span>`);
   else if (r.ao === "Still clocked in") out.push(`<span class="x">Still on the clock at the last update (${hm(asOf())})</span>`);
-  else if (r.ov !== null && r.ov !== undefined) out.push(r.ov > tol ? `<span class="x warn">Left ${dur(r.ov)} after shift end</span>` : r.ov < -tol ? `<span class="x bad">Left ${dur(r.ov)} early</span>` : `<span class="x good">On time out</span>`);
+  else if (r.ov !== null && r.ov !== undefined) out.push(r.ov > tol ? `<span class="x good">Stayed ${dur(r.ov)} after shift end (OK)</span>` : r.ov < -tol ? `<span class="x bad">Left ${dur(r.ov)} early</span>` : `<span class="x good">On time out</span>`);
   if (r.ao === "Still clocked in") { /* shift not finished: no hours verdict */ }
-  else if (r.ah !== null && r.ah !== undefined && r.sh) { const d = r.ah - r.sh; out.push(`<span class="x ${Math.abs(d) > 1 ? (d > 0 ? "warn" : "bad") : ""}">Worked ${r.ah.toFixed(1)} h vs ${r.sh} h scheduled${Math.abs(d) >= 0.1 ? " (" + (d > 0 ? "+" : "−") + Math.abs(d).toFixed(1) + " h)" : ""}</span>`); }
+  else if (r.ah !== null && r.ah !== undefined && r.sh) { const d = r.ah - r.sh; out.push(`<span class="x ${Math.abs(d) > 1 ? (d > 0 ? "" : "bad") : ""}">Worked ${r.ah.toFixed(1)} h vs ${r.sh} h scheduled${Math.abs(d) >= 0.1 ? " (" + (d > 0 ? "+" : "−") + Math.abs(d).toFixed(1) + " h)" : ""}</span>`); }
   else if (r.ah !== null && r.ah !== undefined) out.push(`<span class="x">Worked ${r.ah.toFixed(1)} h</span>`);
   if (r.hq) out.push(`<span class="x bad">Punch edited in HQ: ${esc(r.hq)}</span>`);
   if (f.includes("DUPLICATE")) out.push(`<span class="x warn">Double punch under 2 min</span>`);
